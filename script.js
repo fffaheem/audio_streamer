@@ -66,12 +66,17 @@
   let lastYtSeekTs = 0;
   let videoHidden = false;
 
+  // Multi-touch pinch zoom tracking
+  const activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+
   let loopA = null;
   let loopB = null;
 
-  const MAX_WAVEFORM_BYTES = 200 * 1024 * 1024; // 200 MB cap for smooth local decoding
+  const MAX_WAVEFORM_BYTES = 200 * 1024 * 1024;
 
-  // Unified Player Adapter (bridges HTML5 <video> and YouTube IFrame API)
+  // Unified Player Adapter
   const player = {
     getDuration() {
       if (mode === "html5") return Number.isFinite(mediaEl.duration) ? mediaEl.duration : 0;
@@ -96,7 +101,7 @@
     },
     play() {
       if (mode === "html5") {
-        mediaEl.play().catch(() => setStatus("Click Play again to start playback", "warn"));
+        mediaEl.play().catch(() => setStatus("Tap Play again to start playback", "warn"));
       } else if (mode === "youtube" && ytReady) {
         ytPlayer.playVideo();
       }
@@ -292,7 +297,7 @@
 
   function updateLoopDisplay() {
     if (loopA !== null && loopB !== null) {
-      loopStatus.textContent = `Loop ${formatTime(loopA)} → ${formatTime(loopB)}`;
+      loopStatus.textContent = `${formatTime(loopA)} → ${formatTime(loopB)}`;
     } else if (loopA !== null) {
       loopStatus.textContent = `A: ${formatTime(loopA)}`;
     } else {
@@ -357,11 +362,14 @@
     playPauseBtn.textContent = "▶ Play";
   }
 
-  // Waveform decoding (local files & CORS-enabled audio URLs only)
+  // Waveform decoding (local files & CORS-enabled audio URLs)
   async function decodeWaveformFromBuffer(arrayBuffer) {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") {
+      try { await audioCtx.resume(); } catch {}
     }
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
     const channelData = audioBuffer.getChannelData(0);
@@ -396,85 +404,84 @@
 
   // Loaders
   async function loadYouTube(videoId) {
-      resetState(`YouTube Video (${videoId})`);
-      mode = "youtube";
-  
-      mediaEl.classList.add("hidden");
-      ytWrapper.classList.remove("hidden");
-      mediaStage.classList.remove("hidden");
-      videoActions.classList.remove("hidden");
-      toggleVideoBtn.textContent = "Compact Video";
-      fullscreenBtn.classList.add("hidden");
-  
-      if (window.location.protocol === "file:") {
-        setStatus("YouTube blocks file:// (Error 153) — open via GitHub Pages or localhost", "warn");
-      } else {
-        setStatus("Loading YouTube player...");
-      }
-  
-      try {
-        await ensureYouTubeApi();
-      } catch {
-        setStatus("Failed to load YouTube IFrame API (check internet)", "error");
-        return;
-      }
-  
-      if (ytPlayer && ytReady) {
-        ytPlayer.loadVideoById(videoId);
-        ytPlayer.setPlaybackRate(parseFloat(speedSelect.value));
-        ytPlayer.setVolume(Math.round(parseFloat(volumeSlider.value) * 100));
-        setStatus("YouTube ready", "ok");
-        return;
-      }
-  
-      // Build iframe with explicit referrerpolicy to prevent Error 153
-      const params = new URLSearchParams({
-        enablejsapi: "1",
-        playsinline: "1",
-        rel: "0",
-      });
-      if (window.location.protocol.startsWith("http")) {
-        params.set("origin", window.location.origin);
-      }
-  
-      ytWrapper.innerHTML = "";
-      const iframe = document.createElement("iframe");
-      iframe.id = "ytPlayerFrame";
-      iframe.src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
-      iframe.allow =
-        "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
-      iframe.allowFullscreen = true;
-      iframe.referrerPolicy = "strict-origin-when-cross-origin";
-      ytWrapper.appendChild(iframe);
-  
-      ytPlayer = new window.YT.Player("ytPlayerFrame", {
-        events: {
-          onReady: (e) => {
-            ytReady = true;
-            e.target.setPlaybackRate(parseFloat(speedSelect.value));
-            e.target.setVolume(Math.round(parseFloat(volumeSlider.value) * 100));
-            const data = e.target.getVideoData?.();
-            if (data?.title) trackTitle.textContent = data.title;
-            setStatus("YouTube ready", "ok");
-          },
-          onStateChange: (e) => {
-            updatePlayButton();
-            const data = e.target.getVideoData?.();
-            if (data?.title) trackTitle.textContent = data.title;
-          },
-          onError: (e) => {
-            const msgMap = {
-              2: "Invalid YouTube video ID",
-              100: "Video not found or private",
-              101: "Video owner disabled embedding",
-              150: "Video owner disabled embedding",
-              153: "Error 153: Open via GitHub Pages or localhost (not file://)",
-            };
-            setStatus(msgMap[e.data] || `YouTube error (${e.data})`, "error");
-          },
-        },
-      });
+    resetState(`YouTube Video (${videoId})`);
+    mode = "youtube";
+
+    mediaEl.classList.add("hidden");
+    ytWrapper.classList.remove("hidden");
+    mediaStage.classList.remove("hidden");
+    videoActions.classList.remove("hidden");
+    toggleVideoBtn.textContent = "Compact Video";
+    fullscreenBtn.classList.add("hidden");
+
+    if (window.location.protocol === "file:") {
+      setStatus("YouTube blocks file:// (Error 153) — open via GitHub Pages or localhost", "warn");
+    } else {
+      setStatus("Loading YouTube player...");
     }
+
+    try {
+      await ensureYouTubeApi();
+    } catch {
+      setStatus("Failed to load YouTube IFrame API (check internet)", "error");
+      return;
+    }
+
+    if (ytPlayer && ytReady) {
+      ytPlayer.loadVideoById(videoId);
+      ytPlayer.setPlaybackRate(parseFloat(speedSelect.value));
+      ytPlayer.setVolume(Math.round(parseFloat(volumeSlider.value) * 100));
+      setStatus("YouTube ready", "ok");
+      return;
+    }
+
+    const params = new URLSearchParams({
+      enablejsapi: "1",
+      playsinline: "1",
+      rel: "0",
+    });
+    if (window.location.protocol.startsWith("http")) {
+      params.set("origin", window.location.origin);
+    }
+
+    ytWrapper.innerHTML = "";
+    const iframe = document.createElement("iframe");
+    iframe.id = "ytPlayerFrame";
+    iframe.src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+    iframe.allow =
+      "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
+    iframe.allowFullscreen = true;
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    ytWrapper.appendChild(iframe);
+
+    ytPlayer = new window.YT.Player("ytPlayerFrame", {
+      events: {
+        onReady: (e) => {
+          ytReady = true;
+          e.target.setPlaybackRate(parseFloat(speedSelect.value));
+          e.target.setVolume(Math.round(parseFloat(volumeSlider.value) * 100));
+          const data = e.target.getVideoData?.();
+          if (data?.title) trackTitle.textContent = data.title;
+          setStatus("YouTube ready", "ok");
+        },
+        onStateChange: (e) => {
+          updatePlayButton();
+          const data = e.target.getVideoData?.();
+          if (data?.title) trackTitle.textContent = data.title;
+        },
+        onError: (e) => {
+          const msgMap = {
+            2: "Invalid YouTube video ID",
+            100: "Video not found or private",
+            101: "Video owner disabled embedding",
+            150: "Video owner disabled embedding",
+            153: "Error 153: Open via GitHub Pages or localhost (not file://)",
+          };
+          setStatus(msgMap[e.data] || `YouTube error (${e.data})`, "error");
+        },
+      },
+    });
+  }
 
   async function loadFromUrl(rawUrl) {
     const url = rawUrl.trim();
@@ -510,8 +517,6 @@
     mediaEl.volume = parseFloat(volumeSlider.value);
     mediaEl.load();
 
-    // Quietly attempt local waveform decode for direct audio URLs only.
-    // If CORS blocks it, keep the clean seekable progress bar with zero warnings.
     if (isLikelyAudioFile(displayName)) {
       fetchAbortController = new AbortController();
       try {
@@ -522,7 +527,7 @@
         const buffer = await res.arrayBuffer();
         if (mode === "html5") await decodeWaveformFromBuffer(buffer);
       } catch {
-        // Silently stay in precision progress bar mode
+        // Silently stay in sleek progress bar mode
       }
     }
   }
@@ -545,14 +550,13 @@
     mediaEl.volume = parseFloat(volumeSlider.value);
     mediaEl.load();
 
-    // Decode waveform locally for audio files under 200 MB
     if (isLikelyAudioFile(file.name, file.type) && file.size <= MAX_WAVEFORM_BYTES) {
       setStatus("Decoding local waveform...");
       try {
         const buffer = await file.arrayBuffer();
         await decodeWaveformFromBuffer(buffer);
       } catch {
-        setStatus("Ready (progress bar mode)", "ok");
+        setStatus("Ready", "ok");
       }
     }
   }
@@ -579,7 +583,7 @@
     setStatus("Could not play this file/URL (unsupported codec or blocked link)", "error");
   });
 
-  // Canvas Drawing (Waveform OR Sleek Progress Bar)
+  // Canvas Drawing
   function resizeCanvas() {
     const rect = timelineContainer.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -587,9 +591,10 @@
     canvas.height = Math.max(1, Math.floor(rect.height * dpr));
   }
 
-  function pickTickInterval(visibleDuration) {
+  function pickTickInterval(visibleDuration, canvasWidth) {
     const niceIntervals = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
-    const raw = visibleDuration / 8;
+    const targetTicks = Math.max(4, Math.floor(canvasWidth / 100));
+    const raw = visibleDuration / targetTicks;
     return niceIntervals.find((n) => n >= raw) || 3600;
   }
 
@@ -597,7 +602,11 @@
     if (w <= 0) return;
     const rad = Math.min(r, h / 2, w / 2);
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, rad);
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, w, h, rad);
+    } else {
+      ctx.rect(x, y, w, h);
+    }
     ctx.fill();
   }
 
@@ -630,7 +639,7 @@
       player.seek(loopA);
     }
 
-    // Draw A-B Loop highlight
+    // A-B Loop highlight
     if (hasDur && loopA !== null && loopB !== null) {
       const xA = timeToX(loopA);
       const xB = timeToX(loopB);
@@ -673,45 +682,45 @@
           if (peaks[k] > amp) amp = peaks[k];
         }
 
-        const barH = Math.max(2, amp * (trackAreaH * 0.86));
+        const barH = Math.max(2, amp * (trackAreaH * 0.84));
         ctx.fillStyle = x <= playheadX ? "#38bdf8" : "#475569";
         ctx.fillRect(x, midY - barH / 2, barWidth, barH);
       }
     } else if (hasDur) {
-      // Sleek Precision Progress Bar Mode
+      // Precision Progress Bar Mode
+      const padX = 10;
+      const trackW = Math.max(10, w - padX * 2);
       const barH = 10;
       const barY = midY - barH / 2;
-      const playheadX = Math.max(0, Math.min(w, timeToX(cur)));
-      const bufferedX = Math.max(0, Math.min(w, timeToX(player.getBufferedEnd())));
 
-      // Base track
+      const mapX = (px) => padX + (Math.max(0, Math.min(w, px)) / w) * trackW;
+      const playheadX = mapX(timeToX(cur));
+      const bufferedX = mapX(timeToX(player.getBufferedEnd()));
+
       ctx.fillStyle = "#232a3b";
-      drawRoundedRect(0, barY, w, barH, 5);
+      drawRoundedRect(padX, barY, trackW, barH, 5);
 
-      // Buffered region
-      if (bufferedX > 0) {
+      if (bufferedX > padX) {
         ctx.fillStyle = "#364159";
-        drawRoundedRect(0, barY, bufferedX, barH, 5);
+        drawRoundedRect(padX, barY, bufferedX - padX, barH, 5);
       }
 
-      // Played progress
-      if (playheadX > 0) {
+      if (playheadX > padX) {
         ctx.fillStyle = "#38bdf8";
-        drawRoundedRect(0, barY, playheadX, barH, 5);
+        drawRoundedRect(padX, barY, playheadX - padX, barH, 5);
       }
 
-      // Playhead knob
-      if (playheadX >= 0 && playheadX <= w) {
-        ctx.fillStyle = "#f8fafc";
-        ctx.beginPath();
-        ctx.arc(playheadX, midY, isDragging ? 8 : 6.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Playhead thumb knob
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.arc(playheadX, midY, isDragging ? 9 : 7.5, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      ctx.fillStyle = "rgba(148, 160, 184, 0.45)";
+      ctx.fillStyle = "rgba(148, 160, 184, 0.5)";
       ctx.font = "13px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Paste an audio, MP4, MKV, or YouTube URL above — or drop a local file here", w / 2, midY + 4);
+      const placeholder = w < 420 ? "Load a URL or local file above" : "Paste an audio, MP4, MKV, or YouTube URL above — or drop a file here";
+      ctx.fillText(placeholder, w / 2, midY + 4);
     }
 
     // Time Ruler along bottom
@@ -724,7 +733,7 @@
     ctx.stroke();
 
     if (hasDur && visDur > 0) {
-      const interval = pickTickInterval(visDur);
+      const interval = pickTickInterval(visDur, w);
       const firstTick = Math.ceil(viewStart / interval) * interval;
       ctx.fillStyle = "#94a0b8";
       ctx.strokeStyle = "#475569";
@@ -737,12 +746,11 @@
         ctx.moveTo(tx, trackAreaH);
         ctx.lineTo(tx, trackAreaH + 5);
         ctx.stroke();
-        if (tx < w - 42) {
+        if (tx < w - 44) {
           ctx.fillText(formatTime(t), tx + 4, trackAreaH + 16);
         }
       }
 
-      // Vertical playhead hairline for waveform mode
       if (peaks) {
         const px = timeToX(cur);
         if (px >= 0 && px <= w) {
@@ -756,7 +764,7 @@
       }
     }
 
-    // Hover guide line
+    // Hover / scrub guide line
     if (hoverX !== null && hasDur) {
       ctx.strokeStyle = "rgba(248, 250, 252, 0.35)";
       ctx.lineWidth = 1;
@@ -775,35 +783,67 @@
     durationDisplay.textContent = formatTime(player.getDuration());
   }
 
-  // Pointer Scrubbing on Timeline
+  // Pointer Scrubbing + Two-Finger Pinch Zoom
   function getCanvasX(e) {
     const rect = canvas.getBoundingClientRect();
     return Math.max(0, Math.min(rect.width, e.clientX - rect.left));
   }
 
+  function showTooltip(x, time) {
+    hoverTooltip.textContent = formatTime(time);
+    hoverTooltip.style.left = `${Math.max(34, Math.min(canvas.clientWidth - 34, x))}px`;
+    hoverTooltip.classList.remove("hidden");
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (!player.getDuration()) return;
-    isDragging = true;
     canvas.setPointerCapture(e.pointerId);
-    const t = xToTime(getCanvasX(e));
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 2) {
+      // Switch to pinch-zoom mode
+      isDragging = false;
+      dragPreviewTime = null;
+      const pts = [...activePointers.values()];
+      pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      pinchStartZoom = zoom;
+      return;
+    }
+
+    isDragging = true;
+    const x = getCanvasX(e);
+    hoverX = x;
+    const t = xToTime(x);
     dragPreviewTime = t;
+    showTooltip(x, t);
     seekTo(t);
   });
 
   canvas.addEventListener("pointermove", (e) => {
     if (!player.getDuration()) return;
+
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const rect = canvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (midX - rect.left) / rect.width));
+      setZoom(pinchStartZoom * (dist / pinchStartDist), ratio);
+      return;
+    }
+
     const x = getCanvasX(e);
     hoverX = x;
     const t = xToTime(x);
-
-    hoverTooltip.textContent = formatTime(t);
-    hoverTooltip.style.left = `${Math.max(30, Math.min(canvas.clientWidth - 30, x))}px`;
-    hoverTooltip.classList.remove("hidden");
+    showTooltip(x, t);
 
     if (isDragging) {
       dragPreviewTime = t;
       const now = performance.now();
-      // Throttle live YouTube seeks slightly while dragging so it stays responsive
       if (mode !== "youtube" || now - lastYtSeekTs > 140) {
         player.seek(t);
         lastYtSeekTs = now;
@@ -811,17 +851,26 @@
     }
   });
 
-  canvas.addEventListener("pointerup", () => {
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
     if (isDragging && dragPreviewTime !== null) {
       seekTo(dragPreviewTime);
     }
     isDragging = false;
     dragPreviewTime = null;
-  });
+    if (e.pointerType !== "mouse") {
+      hoverX = null;
+      hoverTooltip.classList.add("hidden");
+    }
+  }
 
-  canvas.addEventListener("pointerleave", () => {
-    hoverX = null;
-    hoverTooltip.classList.add("hidden");
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => {
+    if (!isDragging && e.pointerType === "mouse") {
+      hoverX = null;
+      hoverTooltip.classList.add("hidden");
+    }
   });
 
   // Mouse Wheel Zoom / Pan
@@ -849,9 +898,15 @@
     else player.pause();
   }
 
-  loadUrlBtn.addEventListener("click", () => loadFromUrl(urlInput.value));
+  loadUrlBtn.addEventListener("click", () => {
+    urlInput.blur();
+    loadFromUrl(urlInput.value);
+  });
   urlInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") loadFromUrl(urlInput.value);
+    if (e.key === "Enter") {
+      urlInput.blur();
+      loadFromUrl(urlInput.value);
+    }
   });
 
   fileInput.addEventListener("change", (e) => {
@@ -860,7 +915,6 @@
 
   toggleVideoBtn.addEventListener("click", () => {
     if (mode === "youtube") {
-      // Keep YouTube mounted at a valid size so playback is never interrupted
       const compact = mediaStage.classList.toggle("yt-compact");
       toggleVideoBtn.textContent = compact ? "Expand Video" : "Compact Video";
     } else if (mode === "html5") {
@@ -871,8 +925,9 @@
   });
 
   fullscreenBtn.addEventListener("click", () => {
-    if (mode === "html5" && mediaEl.requestFullscreen) {
-      mediaEl.requestFullscreen().catch(() => {});
+    if (mode === "html5") {
+      if (mediaEl.requestFullscreen) mediaEl.requestFullscreen().catch(() => {});
+      else if (mediaEl.webkitEnterFullscreen) mediaEl.webkitEnterFullscreen();
     }
   });
 
@@ -884,15 +939,16 @@
   btnFwd5.addEventListener("click", () => seekBy(5));
   btnFwd30.addEventListener("click", () => seekBy(30));
 
-  jumpBtn.addEventListener("click", () => {
+  function handleJump() {
     const sec = parseTimeInput(jumpInput.value);
-    if (!Number.isNaN(sec)) seekTo(sec);
-  });
-  jumpInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      const sec = parseTimeInput(jumpInput.value);
-      if (!Number.isNaN(sec)) seekTo(sec);
+    if (!Number.isNaN(sec)) {
+      seekTo(sec);
+      jumpInput.blur();
     }
+  }
+  jumpBtn.addEventListener("click", handleJump);
+  jumpInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleJump();
   });
 
   zoomSlider.addEventListener("input", (e) => setZoom(parseFloat(e.target.value)));

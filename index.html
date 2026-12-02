@@ -2,31 +2,40 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0d1017" />
   <title>Universal Pro Media Player</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app" id="app">
+  <main class="app" id="app">
+    <!-- Header -->
     <header class="header">
-      <h1>Universal Pro Player</h1>
-      <span class="subtitle">Audio • MP4 • MKV • YouTube • Precision Seeking</span>
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>Pro Media Player</h1>
+      </div>
+      <span class="subtitle">Audio • MP4 • MKV • YouTube</span>
     </header>
 
     <!-- Source Input Bar -->
-    <section class="source-bar">
+    <section class="source-bar" aria-label="Load media">
       <div class="url-group">
         <input
           type="url"
           id="urlInput"
-          placeholder="Paste direct audio, MP4, MKV, or YouTube URL..."
+          placeholder="Paste audio, MP4, MKV, or YouTube URL..."
           autocomplete="off"
+          inputmode="url"
         />
-        <button id="loadUrlBtn" class="btn primary">Load URL</button>
+        <button id="loadUrlBtn" class="btn primary">Load</button>
       </div>
       <label class="btn secondary file-btn">
-        Open Local File
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Open File</span>
         <input type="file" id="fileInput" accept="audio/*,video/*,.mkv" hidden />
       </label>
     </section>
@@ -34,7 +43,7 @@
     <!-- Track Info & Status -->
     <section class="track-meta">
       <div class="track-name" id="trackTitle">
-        No media loaded — paste a URL or drag &amp; drop a file anywhere
+        Paste a link or open a local file to begin
       </div>
       <div class="status-row">
         <span class="status-badge" id="statusBadge">Idle</span>
@@ -45,9 +54,9 @@
       </div>
     </section>
 
-    <!-- Video / YouTube Viewport (hidden automatically for audio-only files) -->
+    <!-- Video / YouTube Viewport -->
     <section class="media-stage hidden" id="mediaStage">
-      <video id="mediaEl" playsinline preload="metadata"></video>
+      <video id="mediaEl" playsinline webkit-playsinline preload="metadata"></video>
       <div id="ytWrapper" class="yt-wrapper hidden">
         <div id="ytPlayerHost"></div>
       </div>
@@ -61,46 +70,50 @@
       </div>
 
       <div class="timeline-bar">
-        <div class="time-readout">
+        <div class="time-readout" aria-live="off">
           <span id="currentTimeDisplay">00:00</span>
           <span class="sep">/</span>
           <span id="durationDisplay">00:00</span>
         </div>
 
-        <div class="jump-group">
-          <input
-            type="text"
-            id="jumpInput"
-            placeholder="Jump (mm:ss)"
-            title="Enter seconds, mm:ss, or hh:mm:ss"
-          />
-          <button id="jumpBtn" class="btn small">Go</button>
-        </div>
+        <div class="timeline-tools">
+          <div class="jump-group">
+            <input
+              type="text"
+              id="jumpInput"
+              placeholder="mm:ss"
+              title="Jump to seconds, mm:ss, or hh:mm:ss"
+              aria-label="Jump to timestamp"
+            />
+            <button id="jumpBtn" class="btn small">Go</button>
+          </div>
 
-        <div class="zoom-group">
-          <button id="zoomOutBtn" class="btn small" title="Zoom Out (-)">−</button>
-          <input type="range" id="zoomSlider" min="1" max="30" step="0.5" value="1" />
-          <button id="zoomInBtn" class="btn small" title="Zoom In (+)">+</button>
-          <span id="zoomValue" class="zoom-label">1.0×</span>
+          <div class="zoom-group" aria-label="Timeline zoom">
+            <button id="zoomOutBtn" class="btn small icon-btn" title="Zoom Out (-)" aria-label="Zoom out">−</button>
+            <input type="range" id="zoomSlider" min="1" max="30" step="0.5" value="1" aria-label="Zoom level" />
+            <button id="zoomInBtn" class="btn small icon-btn" title="Zoom In (+)" aria-label="Zoom in">+</button>
+            <span id="zoomValue" class="zoom-label">1.0×</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Main Transport Controls -->
+    <!-- Transport & Utility Controls -->
     <section class="controls-section">
       <div class="transport">
-        <button id="btnBack30" class="btn" title="Ctrl + Left">-30s</button>
-        <button id="btnBack5" class="btn" title="Shift + Left / J">-5s</button>
-        <button id="btnBack1" class="btn accent-outline" title="Left Arrow">-1s</button>
-        <button id="playPauseBtn" class="btn play-btn" title="Space / K">▶ Play</button>
-        <button id="btnFwd1" class="btn accent-outline" title="Right Arrow">+1s</button>
-        <button id="btnFwd5" class="btn" title="Shift + Right / L">+5s</button>
-        <button id="btnFwd30" class="btn" title="Ctrl + Right">+30s</button>
+        <button id="btnBack30" class="btn seek-secondary area-b30" title="Ctrl + Left">−30s</button>
+        <button id="btnBack5" class="btn seek-secondary area-b5" title="Shift + Left / J">−5s</button>
+        <button id="btnBack1" class="btn accent-outline area-b1" title="Left Arrow">−1s</button>
+        <button id="playPauseBtn" class="btn play-btn area-play" title="Space / K">▶ Play</button>
+        <button id="btnFwd1" class="btn accent-outline area-f1" title="Right Arrow">+1s</button>
+        <button id="btnFwd5" class="btn seek-secondary area-f5" title="Shift + Right / L">+5s</button>
+        <button id="btnFwd30" class="btn seek-secondary area-f30" title="Ctrl + Right">+30s</button>
       </div>
 
       <div class="secondary-controls">
-        <div class="control-group">
-          <label for="speedSelect">Speed</label>
+        <!-- Speed Card -->
+        <div class="control-card">
+          <label for="speedSelect" class="card-label">Speed</label>
           <select id="speedSelect">
             <option value="0.25">0.25×</option>
             <option value="0.5">0.5×</option>
@@ -113,34 +126,42 @@
           </select>
         </div>
 
-        <div class="control-group">
-          <button id="setABtn" class="btn small" title="Shortcut: A">Set A</button>
-          <button id="setBBtn" class="btn small" title="Shortcut: B">Set B</button>
-          <button id="clearLoopBtn" class="btn small" title="Shortcut: C">Clear</button>
+        <!-- A-B Loop Card -->
+        <div class="control-card loop-card">
+          <span class="card-label">Loop</span>
+          <div class="loop-btns">
+            <button id="setABtn" class="btn small" title="Shortcut: A">Set A</button>
+            <button id="setBBtn" class="btn small" title="Shortcut: B">Set B</button>
+            <button id="clearLoopBtn" class="btn small" title="Shortcut: C">Clear</button>
+          </div>
           <span id="loopStatus" class="loop-status"></span>
         </div>
 
-        <div class="control-group volume-group">
-          <button id="muteBtn" class="btn small" title="Shortcut: M">🔊</button>
-          <input type="range" id="volumeSlider" min="0" max="1" step="0.02" value="1" />
+        <!-- Volume Card -->
+        <div class="control-card volume-card">
+          <button id="muteBtn" class="btn small icon-btn" title="Shortcut: M" aria-label="Toggle mute">🔊</button>
+          <input type="range" id="volumeSlider" min="0" max="1" step="0.02" value="1" aria-label="Volume" />
         </div>
       </div>
     </section>
 
-    <!-- Keyboard Shortcuts Reference -->
-    <footer class="shortcuts">
-      <span><kbd>Space</kbd>/<kbd>K</kbd> Play/Pause</span>
-      <span><kbd>←</kbd><kbd>→</kbd> ±1s</span>
-      <span><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> / <kbd>J</kbd><kbd>L</kbd> ±5s</span>
-      <span><kbd>Ctrl</kbd>+<kbd>←</kbd><kbd>→</kbd> ±30s</span>
-      <span><kbd>[</kbd><kbd>]</kbd> Speed</span>
-      <span><kbd>↑</kbd><kbd>↓</kbd> Volume</span>
-      <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> Loop</span>
-      <span><kbd>+</kbd><kbd>-</kbd> Zoom</span>
-      <span><kbd>F</kbd> Fullscreen</span>
-      <span><kbd>0</kbd>–<kbd>9</kbd> Jump %</span>
-    </footer>
-  </div>
+    <!-- Collapsible Keyboard Shortcuts -->
+    <details class="shortcuts-drawer">
+      <summary>Keyboard Shortcuts</summary>
+      <div class="shortcuts">
+        <span><kbd>Space</kbd>/<kbd>K</kbd> Play/Pause</span>
+        <span><kbd>←</kbd><kbd>→</kbd> ±1s</span>
+        <span><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> / <kbd>J</kbd><kbd>L</kbd> ±5s</span>
+        <span><kbd>Ctrl</kbd>+<kbd>←</kbd><kbd>→</kbd> ±30s</span>
+        <span><kbd>[</kbd><kbd>]</kbd> Speed</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> Volume</span>
+        <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> Loop</span>
+        <span><kbd>+</kbd><kbd>-</kbd> Zoom</span>
+        <span><kbd>F</kbd> Fullscreen</span>
+        <span><kbd>0</kbd>–<kbd>9</kbd> Jump %</span>
+      </div>
+    </details>
+  </main>
 
   <!-- Drag & Drop Overlay -->
   <div id="dropOverlay" class="drop-overlay hidden">
