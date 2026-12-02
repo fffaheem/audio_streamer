@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Universal Pro Media Player</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="header">
+      <h1>Universal Pro Player</h1>
+      <span class="subtitle">Audio • MP4 • MKV • YouTube • Precision Seeking</span>
+    </header>
+
+    <!-- Source Input Bar -->
+    <section class="source-bar">
+      <div class="url-group">
+        <input
+          type="url"
+          id="urlInput"
+          placeholder="Paste direct audio, MP4, MKV, or YouTube URL..."
+          autocomplete="off"
+        />
+        <button id="loadUrlBtn" class="btn primary">Load URL</button>
+      </div>
+      <label class="btn secondary file-btn">
+        Open Local File
+        <input type="file" id="fileInput" accept="audio/*,video/*,.mkv" hidden />
+      </label>
+    </section>
+
+    <!-- Track Info & Status -->
+    <section class="track-meta">
+      <div class="track-name" id="trackTitle">
+        No media loaded — paste a URL or drag &amp; drop a file anywhere
+      </div>
+      <div class="status-row">
+        <span class="status-badge" id="statusBadge">Idle</span>
+        <div class="video-actions hidden" id="videoActions">
+          <button id="toggleVideoBtn" class="btn small">Hide Video</button>
+          <button id="fullscreenBtn" class="btn small" title="Shortcut: F">Fullscreen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Video / YouTube Viewport (hidden automatically for audio-only files) -->
+    <section class="media-stage hidden" id="mediaStage">
+      <video id="mediaEl" playsinline preload="metadata"></video>
+      <div id="ytWrapper" class="yt-wrapper hidden">
+        <div id="ytPlayerHost"></div>
+      </div>
+    </section>
+
+    <!-- Waveform / Precision Progress Bar -->
+    <section class="timeline-section">
+      <div class="timeline-wrapper compact" id="timelineContainer">
+        <canvas id="timelineCanvas"></canvas>
+        <div id="hoverTooltip" class="hover-tooltip hidden">00:00</div>
+      </div>
+
+      <div class="timeline-bar">
+        <div class="time-readout">
+          <span id="currentTimeDisplay">00:00</span>
+          <span class="sep">/</span>
+          <span id="durationDisplay">00:00</span>
+        </div>
+
+        <div class="jump-group">
+          <input
+            type="text"
+            id="jumpInput"
+            placeholder="Jump (mm:ss)"
+            title="Enter seconds, mm:ss, or hh:mm:ss"
+          />
+          <button id="jumpBtn" class="btn small">Go</button>
+        </div>
+
+        <div class="zoom-group">
+          <button id="zoomOutBtn" class="btn small" title="Zoom Out (-)">−</button>
+          <input type="range" id="zoomSlider" min="1" max="30" step="0.5" value="1" />
+          <button id="zoomInBtn" class="btn small" title="Zoom In (+)">+</button>
+          <span id="zoomValue" class="zoom-label">1.0×</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Transport Controls -->
+    <section class="controls-section">
+      <div class="transport">
+        <button id="btnBack30" class="btn" title="Ctrl + Left">-30s</button>
+        <button id="btnBack5" class="btn" title="Shift + Left / J">-5s</button>
+        <button id="btnBack1" class="btn accent-outline" title="Left Arrow">-1s</button>
+        <button id="playPauseBtn" class="btn play-btn" title="Space / K">▶ Play</button>
+        <button id="btnFwd1" class="btn accent-outline" title="Right Arrow">+1s</button>
+        <button id="btnFwd5" class="btn" title="Shift + Right / L">+5s</button>
+        <button id="btnFwd30" class="btn" title="Ctrl + Right">+30s</button>
+      </div>
+
+      <div class="secondary-controls">
+        <div class="control-group">
+          <label for="speedSelect">Speed</label>
+          <select id="speedSelect">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1.0×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="1.75">1.75×</option>
+            <option value="2">2.0×</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <button id="setABtn" class="btn small" title="Shortcut: A">Set A</button>
+          <button id="setBBtn" class="btn small" title="Shortcut: B">Set B</button>
+          <button id="clearLoopBtn" class="btn small" title="Shortcut: C">Clear</button>
+          <span id="loopStatus" class="loop-status"></span>
+        </div>
+
+        <div class="control-group volume-group">
+          <button id="muteBtn" class="btn small" title="Shortcut: M">🔊</button>
+          <input type="range" id="volumeSlider" min="0" max="1" step="0.02" value="1" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Keyboard Shortcuts Reference -->
+    <footer class="shortcuts">
+      <span><kbd>Space</kbd>/<kbd>K</kbd> Play/Pause</span>
+      <span><kbd>←</kbd><kbd>→</kbd> ±1s</span>
+      <span><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> / <kbd>J</kbd><kbd>L</kbd> ±5s</span>
+      <span><kbd>Ctrl</kbd>+<kbd>←</kbd><kbd>→</kbd> ±30s</span>
+      <span><kbd>[</kbd><kbd>]</kbd> Speed</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> Volume</span>
+      <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> Loop</span>
+      <span><kbd>+</kbd><kbd>-</kbd> Zoom</span>
+      <span><kbd>F</kbd> Fullscreen</span>
+      <span><kbd>0</kbd>–<kbd>9</kbd> Jump %</span>
+    </footer>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">Drop audio or video file to load</div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
